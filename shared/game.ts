@@ -19,6 +19,26 @@ export type Frame = {
 }
 const sign = (i: number) => (i === 0 ? 1 : -1)
 const radius = 0.02
+/** Ball-centre distance from the blade centre that still counts as contact (blade ≈ 0.11 m + ball + margin). */
+export const HIT_RADIUS = 0.165
+/**
+ * Contact assist: as the ball closes in on a paddle, pull the paddle's height (strongly) and
+ * lateral position (gently) toward the ball. Matching ball height in 3D with a mouse or phone
+ * tilt is very hard, so without this most swings pass just above or below the ball.
+ * Pure function of pose + ball position so the renderer can show the exact collision paddle.
+ * `side` 0 = near/+z end, 1 = far/-z end; `ball` is in world coordinates.
+ */
+export function assistPose<P extends Pose>(p: P, ball: number[], side: number, out: P = { ...p }): P {
+  if (out !== p) Object.assign(out, p)
+  const d = sign(side),
+    lz = ball[2] * d,
+    gap = p.z - lz
+  if (lz <= 0 || gap < -0.06 || gap > 0.75) return out
+  const k = clamp(1 - gap / 0.75, 0, 1)
+  out.y = clamp(p.y + (ball[1] - p.y) * 0.9 * k, 0.05, 0.6)
+  out.x = p.x + (ball[0] * d - p.x) * 0.35 * k
+  return out
+}
 export class Game {
   f: Frame = {
     ball: [0, 0.26, 1.45],
@@ -47,6 +67,9 @@ export class Game {
   mode: Mode
   best: number
   level: number
+  /** Accessibility assists: contact assist + early (pre-bounce) contact counts as a return. */
+  assist = true
+  raw = [pose(), pose()]
   emit: EventFn = () => {}
   constructor(mode: Mode = 'bot', best = 3, level = 1) {
     this.mode = mode
@@ -146,14 +169,17 @@ export class Game {
     const count = Math.floor(this.acc / dt)
     for (let step = count; step > 0; step--) {
       for (let i = 0; i < inputs.length; i++) {
-        const a = this.f.pads[i],
+        // Interpolate between raw inputs, then apply the contact assist on top (not cumulatively).
+        const a = this.raw[i],
           b = inputs[i]
-        this.f.pads[i] = {
+        const r = (this.raw[i] = {
           ...b,
           x: a.x + (b.x - a.x) / step,
           y: a.y + (b.y - a.y) / step,
           z: a.z + (b.z - a.z) / step,
-        }
+        })
+        this.f.pads[i] =
+          this.assist && this.f.phase === 'live' ? assistPose(r, this.f.ball, i) : { ...r }
       }
       this.tick()
       this.acc -= dt
@@ -217,7 +243,7 @@ export class Game {
           const rx = (x + dx * hit) * d - a.x - (p.x - a.x) * q,
             ry = y + dy * hit - a.y - (p.y - a.y) * q,
             rz = (z + dz * hit) * d - a.z - (p.z - a.z) * q
-          if (hit <= t && rx * rx + ry * ry + rz * rz < 0.13 ** 2) {
+          if (hit <= t && rx * rx + ry * ry + rz * rz < HIT_RADIUS ** 2) {
             kind = 'paddle'
             t = hit
           }
@@ -254,8 +280,16 @@ export class Game {
           b[2] = Math.sign(v[2]) * 0.0201
         }
       } else {
-        if (this.bounces !== 1 || side === this.last)
-          return this.award(side === this.last ? 1 - side : this.last)
+        // Hitting your own shot again: lose the point.
+        if (side === this.last) return this.award(1 - side)
+        if (this.bounces !== 1) {
+          // Ball already past the receiver's end line without touching their court: it was long,
+          // so the receiver wins the point (ITTF: not an obstruction).
+          if (Math.abs(b[2]) > 1.37 && this.bounces >= 0) return this.award(side)
+          // Touched before it bounced over the table: obstruction under ITTF rules. With the
+          // assist on, the early touch is accepted as a return instead of silently losing.
+          if (!this.assist || this.bounces < 0) return this.award(this.last)
+        }
         this.returnBall(side)
         if (this.mode === 'machine') {
           f.returns++

@@ -2,7 +2,8 @@ import { Court } from './scene'
 import type { Match } from './match'
 import { Replay } from './replay'
 import type { Sound } from './audio'
-import { mouse, clamp } from '../shared/pose'
+import { mouse, clamp, pose } from '../shared/pose'
+import { assistPose } from '../shared/game'
 export class Play {
   court: Court
   m: Match
@@ -10,6 +11,7 @@ export class Play {
   replaying = false
   lastMove = 0
   lastSwing = 0
+  shown = pose()
   constructor(match: Match, sound: Sound, neon: boolean, quality: number) {
     this.m = match
     const c = (this.court = new Court(neon, quality))
@@ -43,6 +45,9 @@ export class Play {
       v = r || f
     this.replaying = !!r
     const [x, y, z] = v.ball
-    this.court.draw(r ? r.pads[m.me] : m.pad, v.pads[1 - m.me], m.me ? [-x, y, -z] : v.ball, !!r)
+    // Show the local paddle where the physics will collide it (same contact assist as the host).
+    const mine =
+      r || f.phase !== 'live' || !m.game.assist ? (r ? r.pads[m.me] : m.pad) : assistPose(m.pad, f.ball, m.me, this.shown)
+    this.court.draw(mine, v.pads[1 - m.me], m.me ? [-x, y, -z] : v.ball, !!r)
   }
 }

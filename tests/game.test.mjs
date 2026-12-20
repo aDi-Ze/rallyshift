@@ -60,3 +60,41 @@ test('ball machine continuously feeds', () => {
   assert.ok(g.f.feeds > 3)
   assert.deepEqual(g.f.score, [0, 0])
 })
+
+// Regression: early (pre-bounce) touch and long balls past the end line.
+import { assistPose, HIT_RADIUS } from '../shared/game.ts'
+function incoming(assist, z, padZ) {
+  const g = new Game('bot', 3, 1)
+  g.assist = assist
+  g.f.phase = 'live'
+  g.last = 1
+  g.bounces = 0
+  g.f.ball = [0, 0.25, z]
+  g.v = [0, 0, 5]
+  const me = { ...g.f.pads[0], x: 0, y: 0.25, z: padZ }
+  g.raw[0] = { ...me }
+  g.f.pads[0] = { ...me }
+  g.previous[0] = { ...me }
+  for (let i = 0; i < 60 && g.f.phase === 'live' && g.last === 1; i++) g.advance(1 / 240, [me])
+  return g
+}
+test('early touch over the table counts as a return with assist on', () => {
+  const g = incoming(true, 0.8, 1.1)
+  assert.equal(g.last, 0)
+  assert.equal(g.f.phase, 'live')
+})
+test('early touch over the table is obstruction with assist off', () => {
+  const g = incoming(false, 0.8, 1.1)
+  assert.equal(g.f.point, 1)
+})
+test('touching a long ball past the end line wins the point for the receiver', () => {
+  const g = incoming(false, 1.38, 1.5)
+  assert.equal(g.f.point, 0)
+})
+test('contact assist pulls paddle height to an approaching ball only', () => {
+  const p = { ...g0(), y: 0.15, z: 1.36 }
+  assert.ok(Math.abs(assistPose(p, [0, 0.35, 1.33], 0).y - 0.35) < 0.03)
+  assert.equal(assistPose(p, [0, 0.35, -0.5], 0).y, 0.15)
+  assert.ok(HIT_RADIUS > 0.13)
+})
+function g0() { return new Game().f.pads[0] }
