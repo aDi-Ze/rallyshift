@@ -1,5 +1,6 @@
 import './style.css'
 import * as ui from './ui'
+import { previewMarkup, updatePreview } from '../shared/preview'
 import { Match, roomPath } from './match'
 import { Sound } from './audio'
 import type { Play } from './play'
@@ -70,6 +71,10 @@ async function enter(m: Match) {
 }
 function status(m: Match) {
   const online = !!m.peer
+  const pair = app.querySelector<HTMLElement>('.pair')!
+  pair.style.display = m.phone.checking ? 'none' : ''
+  el('liveGuide').hidden = !m.phone.checking
+  if (m.phone.checking) drawPreview(m)
   function chip(id: string, on: boolean, title: string) {
     el(id).classList.toggle('on', on)
     el(id).textContent = title
@@ -105,6 +110,22 @@ function status(m: Match) {
         : m.me && !m.peer?.joined
           ? 'Waiting for the host. Check the room code if this takes a while.'
           : ''
+}
+function drawPreview(m: Match) {
+  const node = app.querySelector<HTMLElement>('.paddle-preview')!
+  node.hidden = false
+  updatePreview(node, m.phone.preview, m.phone.slide)
+  put(
+    'poseLabel',
+    [
+      '1 / 5   ·   Set straight',
+      '2 / 5   ·   Right',
+      '3 / 5   ·   Left',
+      '4 / 5   ·   Forward',
+      '5 / 5   ·   Back',
+      'Test your paddle',
+    ][m.phone.step],
+  )
 }
 const put = (id: string, s: string | number) => {
   const node = el(id)
@@ -165,12 +186,16 @@ function hud(m: Match, p: Play) {
             : f.phase === 'over' && !p.replaying
               ? 'end'
               : ''
-  if (overlay.dataset.state === state) return
+  if (overlay.dataset.state === state) {
+    if (state === 'calibration') drawPreview(m)
+    return
+  }
   overlay.dataset.state = state
   if (state === 'calibration') {
     overlay.innerHTML = ui.panel(
       'Calibrating paddle',
-      '<p>Match paused. Follow the five positions on your phone to resume.</p>',
+      '<p>Match paused. Follow the positions on your phone to resume.</p><h3 id="poseLabel"></h3>' +
+        previewMarkup,
       'leave',
     )
   } else if (state === 'lost') {
@@ -250,6 +275,9 @@ document.addEventListener('click', async (e) => {
       break
     case 'how':
       render(id, ui.help())
+      break
+    case 'rules':
+      render(id, ui.rules())
       break
     case 'leave':
     case 'back':

@@ -62,7 +62,11 @@ After **Enable Motion**, choose **5-point calibration** on the phone. You can al
 4. Face the PC again and lower the top edge 45° below level.
 5. Lift the top edge 45° above level.
 
-Hold each position still for about half a second. The phone displays the measured angle and waits for the PC to confirm the matching paddle movement. Finally, return to level facing the PC. Play resumes automatically after the connection check. If a step stalls, check the phone's motion access, angle and PC connection. Avoid twisting beyond a comfortable range. The original **Calibrate** button remains available for a quick setup.
+The PC and phone show the same live paddle preview. Hold the target position for about half a second to save automatically, or tap **Save** at a comfortable angle. If turns do not register, choose **Use side tilt** on the right-turn step, set straight again, and lower the right and left edges instead. The PC confirms the direction before each position is saved.
+
+At **Try your paddle**, test a short 30 cm sweep. With the screen level, slide about 15 cm either side of center. Pause briefly at the ends. Accelerometer readings estimate travel over short strokes. The estimate can drift and very slow movement may go undetected. Turn to aim independently, or use turning alone if your phone cannot report acceleration. Tip the top edge down for a lower shot or up to lift the ball. The paddle face can turn and tilt up to 45° each way. Center your phone and tap **Start playing**. Use **Recalibrate** to reset drift during play.
+
+The pre-game **Movement guide** is available on the phone after enabling motion and in the PC lobby. In the main menu, **How to Play → ITTF rules** covers the seven rule topics and links to the [2026 ITTF Laws of Table Tennis](https://db.ittf.com/sites/default/files/public/2026-02/2026_Statutes_v1_consolidated_clean.pdf#page=39). The game supports singles with an assisted serve. Doubles and expedite are reference material.
 
 At default sensitivity, the four measured limits map to the paddle's existing movement and rotation limits. Forward tilt lowers the shot and backward tilt lifts it. Gyroscope rotation rates, when available, add wrist speed and spin to the accelerometer input. A sharp forward wrist flick can also serve. **Recalibrate** resets just the center. The measured ranges last until the controller page is reloaded.
 
@@ -106,14 +110,14 @@ WebRTC uses a reliable control channel and an unordered channel for time-sensiti
 
 - `client/` contains the desktop game, WebGL court, menu, HUD, spatial Web Audio, effects and replay. The generated hall backdrop sits behind real 3D play geometry. A procedural HDR studio environment supplies image-based light. The hand was removed per the updated brief. See [artwork and generation prompts](ART.md).
 - `controller/` requests motion and orientation only after a user gesture. Unsupported vibration falls back to light and sound. The page imports only vector, Euler and quaternion math from Three.js.
-- `shared/` contains the 240 Hz simulation, pose mapping and WebRTC transport. The default 36-byte Float32 packet expands to 64 bytes for guided calibration, adding four angular spans, two gyro rates and a connection check ID. The calibration quaternion is inverted on the phone. The PC smooths incoming orientation and maps yaw and pitch to a bounded position. Linear acceleration adds a short decaying reach. Packets are scheduled at 75 Hz. Actual sensor and browser rates vary.
+- `shared/` contains the 240 Hz simulation, pose mapping and WebRTC transport. The default 40-byte Float32 packet expands to 68 bytes for guided calibration, adding four angular spans, two gyro rates and a connection check ID. Both include estimated lateral travel. The PC also accepts the earlier 36 and 64 byte packets without travel. The calibration quaternion is inverted on the phone. The PC smooths incoming orientation and maps yaw and pitch to a bounded position. Linear acceleration adds a short decaying reach. Packets are scheduled at 75 Hz. Actual sensor and browser rates vary.
 - `server/` provides dev certificates, WebSocket signaling, binary relay and the production server. No external game service is required.
 - Physics uses gravity, drag, Magnus force and swept time-of-impact checks against a finite tabletop, net and moving disc. Paddles use a slightly forgiving contact radius and an assisted return trajectory. Spin, power, face and swipe affect the shot. Handle contacts, edge grazing and exact tournament toss enforcement are approximations. Raw phone position cannot be measured.
 - All sound is synthesized in `client/audio.ts` and `controller/main.ts`. No sampled recordings or third-party sound licenses are involved. Inter and Barlow Condensed are distributed through Fontsource under the SIL Open Font License. Lucide icons are ISC licensed with MIT attribution for inherited Feather icons. Retain the packaged notices when redistributing.
 
 ## Verification
 
-Run the first two commands from the project root. For browser tests, use the installed Brave on Windows, set BROWSER_PATH to your Chromium executable, or install Playwright Chromium. Keep the dev server running for the last six commands.
+Run the first two commands from the project root. For browser tests, use the installed Brave on Windows, set BROWSER_PATH to your Chromium executable, or install Playwright Chromium. Keep the dev server running for the last seven commands.
 
 ```powershell
 npm.cmd test
@@ -124,6 +128,7 @@ node tests/ui.mjs
 node tests/pair.mjs
 node tests/phone-ui.mjs
 node tests/calibration.mjs
+node tests/movement.mjs
 node tests/online.mjs
 node tests/four-devices.mjs
 ```

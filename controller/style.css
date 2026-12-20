@@ -102,7 +102,31 @@ body.flash {
 h1 {
   margin-bottom: 0;
 }
-#guided {
+#moves {
+  padding: 12px 14px;
+  margin: 0 0 12px;
+  border: 1px solid #264359;
+  border-radius: 12px;
+  text-align: left;
+  background: #031326;
+}
+#moves summary {
+  font-size: 14px;
+  color: #6af5ff;
+  font-weight: 700;
+  cursor: pointer;
+}
+#moves p {
+  margin: 9px 0 0;
+  font-size: 13px;
+}
+#moves b {
+  letter-spacing: 0;
+  color: white;
+  font-style: normal;
+}
+#guided,
+#axis {
   border: 1px solid #57dfea73;
   background: #0b2338;
   color: #8cf6ff;
@@ -144,9 +168,23 @@ button:disabled {
   background: #208dab;
 }
 .guiding #face {
-  height: min(17svh, 148px);
-  width: min(17svh, 148px);
-  font-size: min(9svh, 76px);
+  display: none;
+}
+.guiding section {
+  padding-top: 2svh;
+}
+.guiding #segments {
+  margin-bottom: 12px;
+}
+.guiding h1 {
+  margin-top: 10px;
+}
+.guiding #tracking {
+  padding: 10px 14px;
+}
+.guiding #axis,
+.guiding #guided {
+  padding: 11px;
 }
 .guiding h1 {
   font-size: clamp(23px, 3.7svh, 30px);

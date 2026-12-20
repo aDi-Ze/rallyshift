@@ -1,6 +1,35 @@
 @import '@fontsource-variable/inter/index.css';
 @import '@fontsource/barlow-condensed/latin-900-italic.css';
 @import '@fontsource/barlow-condensed/latin-700-italic.css';
+.guideHeading,
+.movement {
+  margin-top: 18px;
+}
+.movement summary,
+.lawSource {
+  color: #69efe9;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 650;
+}
+.panel:has(.laws),
+.panel:has(.guideHeading) {
+  width: min(570px, 89vw);
+}
+.laws {
+  padding-left: 24px;
+}
+.laws li {
+  padding: 14px 0 14px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.laws li::marker {
+  color: var(--cyan);
+  font-weight: 800;
+}
+.laws h3 {
+  font-size: 17px;
+}
 :root {
   font:
     16px 'Inter Variable',

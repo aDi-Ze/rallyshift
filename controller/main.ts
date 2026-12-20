@@ -3,6 +3,8 @@ import { Quaternion } from 'three/src/math/Quaternion.js'
 import { Vector3 } from 'three/src/math/Vector3.js'
 import { Link } from '../shared/link'
 import { orientation, packet, guidedPacket, type Spans } from '../shared/motion'
+import { previewMarkup, updatePreview } from '../shared/preview'
+import { Sensors, Sweep } from './sensors'
 import { Calibration, steps } from './calibration'
 const el = (id: string) => document.getElementById(id)!
 const input = (id: string) => el(id) as HTMLInputElement
@@ -10,11 +12,15 @@ const help = el('help'),
   action = el('action') as HTMLButtonElement,
   guided = el('guided') as HTMLButtonElement
 let guide: Calibration | undefined, spans: Spans | undefined
-let yawRate = 0,
-  pitchRate = 0,
-  hasHeading = false,
-  nextId = 1,
+let nextId = 1,
   mutedUntil = 0
+const sensors = new Sensors(),
+  sweep = new Sweep()
+let tiltMode = false,
+  previousTilt = false
+el('tracking').insertAdjacentHTML('beforebegin', previewMarkup)
+const preview = document.querySelector<HTMLElement>('.paddle-preview')!
+const axis = el('axis')
 const zero = new Vector3()
 const key = location.hash.slice(1)
 let enabled = false,
@@ -23,9 +29,8 @@ let enabled = false,
   offset = new Quaternion(),
   acc = new Vector3(),
   count = 0,
+  motionCount = 0,
   hz = 0,
-  stamp = 0,
-  motionStamp = 0,
   lock: WakeLockSentinel | undefined
 let audio: AudioContext | undefined
 const link = isSecureContext && /^[a-f0-9-]{36}$/.test(key) ? new Link('phone-' + key, 1) : undefined
@@ -54,37 +59,47 @@ async function wake() {
 document.onvisibilitychange = () => {
   if (!document.hidden && enabled) wake()
 }
+function readPose(now: number) {
+  if (!Number.isFinite(sensors.orientationTime)) return
+  latest = tiltMode ? orientation(-sensors.roll * 2, sensors.pitch, 0) : sensors.pose
+  guide?.observe(latest, now)
+}
 addEventListener('deviceorientation', (e) => {
-  if (!enabled || e.beta === null || e.gamma === null) return
-  hasHeading = e.alpha != null && Number.isFinite(e.alpha)
-  latest = orientation(e.alpha ?? 0, e.beta, e.gamma)
+  if (!enabled || e.beta == null || e.gamma == null) return
+  const now = performance.now()
+  sensors.orient(e, now)
+  readPose(now)
   count++
-  stamp = performance.now()
-  if (hasHeading) guide?.observe(latest, stamp)
 })
-const gravity = new Vector3()
 addEventListener('devicemotion', (e) => {
   if (!enabled) return
-  const a = e.acceleration?.x != null ? e.acceleration : e.accelerationIncludingGravity
-  if (a?.x == null) return
-  yawRate = e.rotationRate?.alpha ?? 0
-  pitchRate = e.rotationRate?.beta ?? 0
-  acc.set(a.x, a.y ?? 0, a.z ?? 0)
-  if (a !== e.acceleration) {
-    if (!motionStamp) gravity.copy(acc)
-    gravity.lerp(acc, 0.1)
-    acc.sub(gravity)
+  const now = performance.now()
+  sensors.motion(e, now)
+  if (sensors.motionTime !== now) return
+  motionCount++
+  acc.copy(sensors.acceleration)
+  readPose(now)
+  if (latest && (guide ? guide.step === 5 : playing) && now >= mutedUntil) {
+    sweep.move(
+      acc,
+      (guide?.offset ?? offset).clone().multiply(latest),
+      Math.hypot(sensors.yawRate, sensors.pitchRate, e.rotationRate?.gamma ?? 0),
+      now,
+    )
   }
-  motionStamp = performance.now()
 })
 
 function normalView() {
   document.body.className = playing ? 'playing' : ''
+  preview.hidden = axis.hidden = true
+  el('moves').hidden = playing
   el('progress').hidden = el('tracking').hidden = true
   el('face').textContent = '↟'
   el('title').textContent = playing ? 'Paddle ready' : 'Point at the screen'
   help.textContent = playing
-    ? (spans ? '5 positions verified by PC. ' : '') + 'Turn to aim, tilt to lift, flick to serve.'
+    ? (spans ? '5 positions verified by PC. ' : '') +
+      (tiltMode ? 'Tilt sideways to aim. ' : 'Turn to aim. ') +
+      'Slide to move and flick to serve.'
     : 'Hold your phone like a paddle, screen up, top edge toward the PC. Keep a firm grip.'
   action.hidden = false
   action.disabled = false
@@ -94,19 +109,33 @@ function normalView() {
 }
 function showStep(g: Calibration) {
   const [title, arrow, tip] = steps[g.step]
-  el('title').textContent = title
+  const sideways = g.step === 1 || g.step === 2
+  el('title').textContent =
+    tiltMode && sideways ? (g.step === 1 ? 'Tilt right 45°' : 'Tilt left 45°') : title
   el('face').textContent = arrow
-  help.textContent = tip
-  el('step').textContent = g.step === 5 ? 'Connection check' : 'Position ' + (g.step + 1) + ' of 5'
+  help.textContent =
+    tiltMode && sideways
+      ? 'Lower the ' + (g.step === 1 ? 'right' : 'left') + ' edge of the phone. Hold or tap to save.'
+      : tip
+  el('step').textContent = g.step === 5 ? 'Movement check' : 'Position ' + (g.step + 1) + ' of 5'
   Array.from(el('segments').children).forEach((node, i) => {
     node.className = i < g.step ? 'done' : i === g.step ? 'current' : ''
   })
-  action.hidden = g.step !== 0
+  axis.hidden = g.step !== 1
+  axis.textContent = tiltMode ? 'Use turns instead' : 'Turn not detected? Use side tilt'
+  action.hidden = false
   action.disabled = true
-  action.textContent = 'Set straight'
+  action.textContent = [
+    'Set straight',
+    'Save right',
+    'Save left',
+    'Save forward',
+    'Save back',
+    'Start playing',
+  ][g.step]
 }
-function capture(g: Calibration) {
-  if (!g.advance(performance.now())) return
+function capture(g: Calibration, manual = false) {
+  if (!g.advance(performance.now(), manual)) return
   if (input('haptics').checked) navigator.vibrate?.(16)
   if (g.step < steps.length) {
     showStep(g)
@@ -114,22 +143,40 @@ function capture(g: Calibration) {
   }
   offset.copy(g.offset)
   spans = g.spans
+  sweep.reset()
   mutedUntil = performance.now() + 300
   guide = undefined
   playing = true
   normalView()
 }
+axis.onclick = () => {
+  if (!guide) return
+  tiltMode = !tiltMode
+  // Capture a fresh neutral, since a roll-based heading uses a different basis.
+  guide = new Calibration(nextId)
+  nextId += steps.length
+  showStep(guide)
+  help.textContent = tiltMode
+    ? 'Side tilt selected. Hold flat and tap Set straight again.'
+    : 'Turn mode selected. Face the PC and tap Set straight again.'
+}
 guided.onclick = () => {
   if (guide) {
     guide = undefined
+    tiltMode = previousTilt
+    sweep.reset()
     if (!playing) link?.send({ calibration: 'cancel' })
     mutedUntil = performance.now() + 300
     normalView()
     return
   }
+  previousTilt = tiltMode
+  sweep.reset()
   guide = new Calibration(nextId)
   nextId += steps.length
   document.body.className = 'guiding'
+  el('moves').hidden = true
+  preview.hidden = false
   el('progress').hidden = el('tracking').hidden = false
   guided.textContent = 'Cancel calibration'
   showStep(guide)
@@ -142,19 +189,33 @@ setInterval(() => {
   const now = performance.now()
   const problem = !link?.joined
     ? 'Waiting for the PC. Check the room on your computer.'
-    : !latest || !motionStamp || now - stamp > 600 || now - motionStamp > 600
-      ? 'Waiting for fresh motion data.'
-      : !hasHeading
-        ? 'Heading unavailable. Check motion access or use quick calibration.'
-        : ''
+    : !latest || now - Math.max(sensors.orientationTime, sensors.motionTime) > 1400
+      ? 'Gently move the phone. If the angle stays still, allow motion access and reload.'
+      : ''
   if (problem) g.resetHold()
   if (link?.joined) {
     const q = latest ? g.relative(latest) : new Quaternion()
-    link.send(guidedPacket(q, zero, 1, g.spans, 0, 0, g.probe, now))
+    link.send(
+      guidedPacket(
+        q,
+        zero,
+        g.step === 5 ? Number(input('gain').value) : 1,
+        g.spans,
+        0,
+        0,
+        g.probe,
+        now,
+        sweep.metres,
+      ),
+    )
   }
   const connected = !problem && g.connected(now)
-  const ready = !problem && g.confirmed(now)
-  el('angle').textContent = problem ? 'Waiting' : g.readout || 'Measuring…'
+  const ready = !problem && g.confirmed(now, true)
+  el('angle').textContent = problem
+    ? 'Waiting'
+    : tiltMode && (g.step === 1 || g.step === 2)
+      ? Math.round(Math.abs(sensors.roll)) + '° ' + (sensors.roll > 0 ? 'right' : 'left')
+      : g.readout || 'Measuring…'
   el('hold').style.width = g.progress * 100 + '%'
   el('verified').textContent = connected ? '✓ PC receiving paddle motion' : 'Checking paddle link…'
   el('verified').classList.toggle('good', connected)
@@ -162,20 +223,22 @@ setInterval(() => {
     problem ||
     (!connected
       ? 'Waiting for PC confirmation'
-      : !g.aligned
-        ? 'Match the position above'
-        : g.progress < 1
-          ? 'Hold steady…'
-          : ready
-            ? 'Position locked'
-            : 'Confirming position…')
+      : !g.usable
+        ? g.hint || 'Match the position above'
+        : !g.aligned && ready
+          ? 'Tap to save this angle or move closer to target'
+          : g.progress < 1
+            ? 'Hold steady…'
+            : ready
+              ? 'Position locked'
+              : 'Confirming position…')
   action.disabled = !ready
-  if (ready && g.step > 0) capture(g)
+  if (!problem && g.step > 0 && g.step < 5 && g.confirmed(now)) capture(g)
 }, 60)
 
 action.onclick = async () => {
   if (guide) {
-    capture(guide)
+    capture(guide, true)
     return
   }
   if (!enabled) {
@@ -199,11 +262,12 @@ action.onclick = async () => {
     normalView()
     return
   }
-  if (!latest || !motionStamp) {
-    help.textContent = 'No gyroscope or acceleration data yet. Check motion access and move your phone.'
+  if (!latest || performance.now() - Math.max(sensors.motionTime, sensors.orientationTime) > 1600) {
+    help.textContent = 'No orientation data yet. Check motion access and move your phone.'
     return
   }
   offset.copy(latest).invert()
+  sweep.reset()
   playing = true
   normalView()
   link?.send({ ready: true })
@@ -211,23 +275,33 @@ action.onclick = async () => {
 setInterval(() => {
   if (guide || !playing || !latest || !link?.joined) return
   const now = performance.now()
-  if (now - stamp > 1600 || now - motionStamp > 1600) {
+  if (now - Math.max(sensors.orientationTime, sensors.motionTime) > 1600) {
     help.textContent = 'Sensors stopped. Bring this tab forward and recalibrate.'
     return
   }
   const q = offset.clone().multiply(latest)
-  const fresh = now - motionStamp < 100 && now >= mutedUntil
+  const fresh = now - sensors.motionTime < 100 && now >= mutedUntil
   const gain = Number(input('gain').value) * (input('left').checked ? -1 : 1)
   const a = fresh ? acc : zero
   link.send(
     spans
-      ? guidedPacket(q, a, gain, spans, fresh ? yawRate : 0, fresh ? pitchRate : 0)
-      : packet(q, a, gain),
+      ? guidedPacket(
+          q,
+          a,
+          gain,
+          spans,
+          fresh ? sensors.yawRate : 0,
+          fresh ? sensors.pitchRate : 0,
+          0,
+          now,
+          sweep.metres,
+        )
+      : packet(q, a, gain, now, sweep.metres),
   )
 }, 1000 / 75)
 setInterval(() => {
-  hz = count
-  count = 0
+  hz = Math.max(count, motionCount)
+  count = motionCount = 0
   status()
 }, 1000)
 if (link) link.onchange = status
@@ -243,6 +317,7 @@ if (link)
   link.ondata = (m) => {
     if (m?.probe) {
       guide?.receive(m)
+      if (guide?.probe === m.probe && Number.isFinite(m.pitch)) updatePreview(preview, m, sweep.metres)
       return
     }
     const pattern = patterns[m?.cue]

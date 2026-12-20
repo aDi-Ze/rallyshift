@@ -9,6 +9,11 @@ export class Phone {
   seen = 0
   private lastProbe = 0
   private probe = new Motion()
+  get preview() {
+    return this.probe.p
+  }
+  slide = 0
+  step = 0
   private lastPacket = -1
   swing = () => {}
   get checking() {
@@ -40,8 +45,10 @@ export class Phone {
         this.seen = 0
         this.lastProbe = performance.now()
         this.probe.apply(sample)
-        const { x, y } = this.probe.p
-        this.link.send({ probe: sample[15], stamp: sample[0], x, y }, true)
+        this.step = (sample[15] - 1) % 6
+        this.slide = sample[16] ?? 0
+        const { x, y, yaw, pitch, roll } = this.probe.p
+        this.link.send({ probe: sample[15], stamp: sample[0], x, y, yaw, pitch, roll }, true)
         return
       }
       if (this.lastProbe) this.motion = new Motion()

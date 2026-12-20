@@ -2,6 +2,7 @@ import { Link, origin } from '../shared/link'
 import { Game, type Frame, type Mode, type EventFn } from '../shared/game'
 import { pose, clamp, type Pose } from '../shared/pose'
 import { Phone } from './phone'
+import { FACE_LIMIT } from '../shared/motion'
 
 export function roomCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -18,8 +19,8 @@ function validPose(p: any) {
     p.y <= 0.58 &&
     p.z >= 1.1 &&
     p.z <= 1.4 &&
-    Math.abs(p.pitch) < 0.6 &&
-    Math.abs(p.yaw) < 0.7 &&
+    Math.abs(p.pitch) <= FACE_LIMIT &&
+    Math.abs(p.yaw) <= FACE_LIMIT &&
     Math.abs(p.roll) <= 1
   )
 }

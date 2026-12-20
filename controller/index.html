@@ -21,6 +21,18 @@
         <h1 id="title" aria-live="polite">Phone paddle</h1>
         <p id="help">Enable motion, then point the top edge of your phone at the screen.</p>
       </section>
+      <details id="moves" hidden>
+        <summary>Movement guide · Before you play</summary>
+        <p><b>Center</b> Hold the screen up with the top edge pointing at the PC.</p>
+        <p>
+          <b>Slide</b> Move about 15 cm either side of center. Stop briefly at each end. Tap Recalibrate
+          to reset drift.
+        </p>
+        <p>
+          <b>Aim</b> Turn the top edge left or right. Tip it down for a lower shot or up for a higher arc.
+        </p>
+        <p><b>Serve</b> Flick forward. Return after one bounce. Keep a firm grip.</p>
+      </details>
       <div id="tracking" hidden>
         <small>Phone position</small>
         <output id="angle"></output>
@@ -29,6 +41,7 @@
         <div id="verified"></div>
       </div>
       <button id="action">Enable Motion</button>
+      <button id="axis" hidden>Use side tilt instead</button>
       <button id="guided" hidden>5-point calibration</button>
       <aside>
         <label

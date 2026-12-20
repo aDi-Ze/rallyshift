@@ -4,6 +4,7 @@ import { Vector3 } from 'three'
 import { Calibration } from '../controller/calibration.ts'
 import { Motion, orientation, defaultSpans, guidedPacket } from '../shared/motion.ts'
 import { Game } from '../shared/game.ts'
+import { Sweep, Sensors } from '../controller/sensors.ts'
 const rad = Math.PI / 180
 const delta = (a, b) => assert.ok(Math.abs(a - b) < 0.001, a + ' vs ' + b)
 const still = new Vector3()
@@ -46,11 +47,11 @@ test('guide requires stability, fresh matching PC positions and the right turn d
 test('independent measured spans map to both ends, half travel and center without saturating early', () => {
   const spans = [84, 95, 47, 42].map((v) => v * rad)
   for (const [alpha, beta, x, y, yaw, pitch] of [
-    [-84, 0, 0.89, 0.228, -0.62, 0],
-    [95, 0, -0.89, 0.228, 0.62, 0],
-    [-42, 0, 0.445, 0.228, -0.31, 0],
-    [0, -47, 0, 0.105, 0, -0.55],
-    [0, 42, 0, 0.57, 0, 0.55],
+    [-84, 0, 0.89, 0.228, -Math.PI / 4, 0],
+    [95, 0, -0.89, 0.228, Math.PI / 4, 0],
+    [-42, 0, 0.445, 0.228, -Math.PI / 8, 0],
+    [0, -47, 0, 0.105, 0, -Math.PI / 4],
+    [0, 42, 0, 0.57, 0, Math.PI / 4],
     [0, 0, 0, 0.228, 0, 0],
   ]) {
     const m = new Motion()
@@ -64,6 +65,39 @@ test('independent measured spans map to both ends, half travel and center withou
     ])
       delta(a, b)
   }
+})
+test('accelerometer estimates a flat 30 cm sweep, holds still and recenters', () => {
+  const s = new Sweep(),
+    q = orientation(0, 0, 0),
+    m = new Motion()
+  let t = 500
+  function move(x, n) {
+    for (let i = 0; i < n; i++) s.move(new Vector3(x, 0, 0), q, 0, (t += 10))
+  }
+  function check(cm) {
+    delta(s.metres, cm / 100)
+    m.sample(guidedPacket(q, still, 1, defaultSpans(), 0, 0, 0, t, s.metres))
+    delta(m.p.x, (cm / 15) * 0.89)
+  }
+  move(0, 5)
+  move(-3.75, 20)
+  move(3.75, 20)
+  move(0.02, 100)
+  check(-15)
+  move(10 / 3, 30)
+  move(-10 / 3, 30)
+  move(0.05, 100)
+  check(15)
+  s.reset()
+  move(0, 6)
+  check(0)
+})
+test('gyro heading works without compass values', () => {
+  const s = new Sensors()
+  s.orient({ alpha: null, beta: 0, gamma: 0 }, 0)
+  s.motion({ rotationRate: { alpha: 0 } }, 0)
+  for (let i = 0; i < 50; i++) s.motion({ rotationRate: { alpha: -90 } }, (i + 1) * 20)
+  delta(s.pose.angleTo(orientation(-90, 0, 0)), 0)
 })
 test('gyro wrist flick is debounced and tilt changes the return arc and spin', () => {
   const m = new Motion()

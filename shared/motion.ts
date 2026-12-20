@@ -3,12 +3,25 @@ import { Euler } from 'three/src/math/Euler.js'
 import { Vector3 } from 'three/src/math/Vector3.js'
 import { pose, clamp } from './pose.ts'
 const rad = Math.PI / 180
+export const SWEEP = 0.15 // metres on either side of the calibrated center
+export const FACE_LIMIT = Math.PI / 4
 export function orientation(alpha: number, beta: number, gamma: number) {
   return new Quaternion().setFromEuler(new Euler(beta * rad, gamma * rad, alpha * rad, 'ZXY'))
 }
 // Milliseconds since page load, calibrated unit quaternion, linear acceleration in m/s², signed gain.
-export function packet(q: Quaternion, a: Vector3, gain: number, t = performance.now()) {
-  return new Float32Array([t, q.x, q.y, q.z, q.w, a.x, a.y, a.z, gain]).buffer
+export function packet(q: Quaternion, a: Vector3, gain: number, t = performance.now(), slide?: number) {
+  return new Float32Array([
+    t,
+    q.x,
+    q.y,
+    q.z,
+    q.w,
+    a.x,
+    a.y,
+    a.z,
+    gain,
+    ...(slide === undefined ? [] : [slide]),
+  ]).buffer
 }
 
 // The optional guided packet is self-contained so a reconnect needs no profile handshake.
@@ -24,6 +37,7 @@ export function guidedPacket(
   pitchRate: number,
   probe = 0,
   t = performance.now(),
+  slide?: number,
 ) {
   return new Float32Array([
     t,
@@ -39,22 +53,23 @@ export function guidedPacket(
     yawRate,
     pitchRate,
     probe,
+    ...(slide === undefined ? [] : [slide]),
   ]).buffer
 }
 
 export function readPacket(data: ArrayBuffer) {
-  if (data.byteLength !== 36 && data.byteLength !== 64) return
+  if (![36, 40, 64, 68].includes(data.byteLength)) return
   const v = new Float32Array(data)
   if (!v.every(Number.isFinite) || Math.abs(Math.hypot(v[1], v[2], v[3], v[4]) - 1) > 0.01) return
   if (
-    v.length === 16 &&
-    (v[9] < 1 ||
+    v.length >= 16 &&
+    (v[9] < 0.55 ||
       v[9] > 2 ||
-      v[10] < 1 ||
+      v[10] < 0.55 ||
       v[10] > 2 ||
-      v[11] < 0.5 ||
+      v[11] < 0.25 ||
       v[11] > 1.1 ||
-      v[12] < 0.5 ||
+      v[12] < 0.25 ||
       v[12] > 1.1 ||
       !Number.isInteger(v[15]) ||
       v[15] < 0)
@@ -89,20 +104,21 @@ export class Motion {
     p.power = clamp(Math.max(p.power * decay, (strength - 1.4) / 17), 0, 1)
     this.reach = clamp(this.reach * decay + Math.max(0, a.y) * dt * 0.18, 0, 0.23)
     p.left = v[8] < 0
-    p.yaw = clamp(e.z, -0.62, 0.62)
-    p.pitch = clamp(e.x, -0.55, 0.55)
+    p.yaw = clamp(e.z, -FACE_LIMIT, FACE_LIMIT)
+    p.pitch = clamp(e.x, -FACE_LIMIT, FACE_LIMIT)
     p.roll = clamp(e.y, -1, 1)
-    p.x = clamp(-e.z * gain * 1.34, -0.89, 0.89)
+    const slide = v.length === 10 || v.length === 17 ? clamp(v[v.length - 1] / SWEEP, -1, 1) : 0
+    p.x = clamp((slide * 0.89 - e.z * 1.34) * gain, -0.89, 0.89)
     p.y = clamp(0.228 + e.x * 0.63 * gain, 0.105, 0.57)
     p.z = 1.36 - this.reach
     let wristFlick = false
-    if (v.length === 16) {
+    if (v.length >= 16) {
       // Preserve the game's hitbox and face limits, scaling each side independently.
       const turn = clamp(e.z / (e.z < 0 ? v[9] : v[10]), -1, 1)
       const tilt = clamp(e.x / (e.x < 0 ? v[11] : v[12]), -1, 1)
-      p.yaw = turn * 0.62
-      p.pitch = tilt * 0.55
-      p.x = clamp(-turn * gain, -1, 1) * 0.89
+      p.yaw = turn * FACE_LIMIT
+      p.pitch = tilt * FACE_LIMIT
+      p.x = clamp((slide - turn) * gain, -1, 1) * 0.89
       p.y = 0.228 + clamp(tilt * gain, -1, 1) * (tilt < 0 ? 0.123 : 0.342)
       // A wrist turn adds tangential velocity even without much linear acceleration.
       const wx = clamp(v[14], -900, 900) * rad
@@ -112,7 +128,9 @@ export class Motion {
       p.power = Math.max(p.power, clamp((Math.hypot(wx, wz) - 1.2) / 6, 0, 1))
       wristFlick = wx < -4.2
     }
-    if ((strength > 5.4 || wristFlick) && v[0] - this.lastSwing > 420) {
+    // Sliding into position before a serve should not launch the ball.
+    const sideways = (v.length === 10 || v.length === 17) && Math.abs(a.x) > strength * 0.88
+    if (((strength > 5.4 && !sideways) || wristFlick) && v[0] - this.lastSwing > 420) {
       this.lastSwing = v[0]
       return true
     }
