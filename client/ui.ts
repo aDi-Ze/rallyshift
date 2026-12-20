@@ -132,6 +132,14 @@ export const panel = (title: string, body: string, back = 'back') =>
   body +
   '</section>'
 export const brand = '<div class="brand"><img src="/mark.svg" alt="">Table Tennis</div>'
+const profile = 'https://github.com/Huzaifa23-cop'
+const repo = profile + '/rallyshift'
+const credits = `<div class="credits">
+  <span>Created by <a href="${profile}" target="_blank" rel="noopener noreferrer">aDi_Ez</a></span>
+  <i></i>
+  <a href="${repo}" target="_blank" rel="noopener noreferrer">GitHub ${icon('ArrowUpRight')}</a>
+  <a href="${repo}/issues/new" target="_blank" rel="noopener noreferrer">Report issue ${icon('ArrowUpRight')}</a>
+</div>`
 export function menu() {
   return (
     '<section class="home"><div class="hero"><h1>Rally<span>Shift</span></h1><div class="modes">' +
@@ -141,11 +149,13 @@ export function menu() {
     icon('Settings2') +
     'Settings</button><i></i><button id="how">' +
     icon('CircleHelp') +
-    'How to Play</button></div></div></section><footer>' +
+    'How to Play</button></div></div></section><footer><div class="inputs">' +
     icon('Smartphone') +
     'Phone paddle <i></i>' +
     icon('Mouse') +
-    'Mouse controls</footer>'
+    'Mouse controls</div>' +
+    credits +
+    '</footer>'
   )
 }
 export const modes: Record<Mode, string> = {

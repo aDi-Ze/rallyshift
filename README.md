@@ -1,5 +1,7 @@
 # Rallyshift
 
+Created by [aDi_Ez](https://github.com/Huzaifa23-cop) · [Report an issue](https://github.com/Huzaifa23-cop/rallyshift/issues/new) · [Browse issues](https://github.com/Huzaifa23-cop/rallyshift/issues)
+
 A browser table tennis game for one PC and a phone, or two PC/phone pairs. A mouse works in all modes. The game runs in the browser. No native app or account is needed.
 
 ## Play on this PC
