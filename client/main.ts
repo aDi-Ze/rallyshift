@@ -77,7 +77,13 @@ function status(m: Match) {
   chip(
     'device',
     m.phone.ready,
-    m.phone.ready ? 'Phone connected' : m.phone.link.joined ? 'Calibrate phone' : 'Phone pending',
+    m.phone.ready
+      ? 'Phone connected'
+      : m.phone.checking
+        ? 'Calibrating paddle'
+        : m.phone.link.joined
+          ? 'Calibrate phone'
+          : 'Phone pending',
   )
   if (online)
     chip('opponent', !!m.peer?.joined, m.peer?.joined ? 'Opponent joined' : 'Waiting for opponent')
@@ -148,18 +154,26 @@ function hud(m: Match, p: Play) {
   const overlay = el('overlay')
   const state = m.paused
     ? 'pause'
-    : !m.ready
-      ? 'lost'
-      : m.remotePause
-        ? 'otherPause'
-        : !m.other
-          ? 'wait'
-          : f.phase === 'over' && !p.replaying
-            ? 'end'
-            : ''
+    : !m.ready && m.phone.checking
+      ? 'calibration'
+      : !m.ready
+        ? 'lost'
+        : m.remotePause
+          ? 'otherPause'
+          : !m.other
+            ? 'wait'
+            : f.phase === 'over' && !p.replaying
+              ? 'end'
+              : ''
   if (overlay.dataset.state === state) return
   overlay.dataset.state = state
-  if (state === 'lost') {
+  if (state === 'calibration') {
+    overlay.innerHTML = ui.panel(
+      'Calibrating paddle',
+      '<p>Match paused. Follow the five positions on your phone to resume.</p>',
+      'leave',
+    )
+  } else if (state === 'lost') {
     overlay.innerHTML = ui.panel(
       'Phone disconnected',
       '<div class="pair"><canvas id="qr"></canvas><p>Match paused. Return to the phone tab or rescan and calibrate to resume.</p></div><button class="small wide" id="mouse">Switch to mouse</button>',

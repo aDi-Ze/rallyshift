@@ -1,13 +1,19 @@
 import QRCode from 'qrcode'
 import { Link, origin } from '../shared/link'
-import { Motion } from '../shared/motion'
+import { Motion, readPacket } from '../shared/motion'
 export class Phone {
   token = crypto.randomUUID()
   link = new Link('phone-' + this.token, 0)
   motion = new Motion()
   url = origin() + '/controller/#' + this.token
   seen = 0
+  private lastProbe = 0
+  private probe = new Motion()
+  private lastPacket = -1
   swing = () => {}
+  get checking() {
+    return !!this.lastProbe && this.link.joined && performance.now() - this.lastProbe < 1300
+  }
   get ready() {
     return !!this.seen && this.link.joined && performance.now() - this.seen < 1300
   }
@@ -15,14 +21,33 @@ export class Phone {
     this.link.onchange = () => {
       if (!this.link.joined) {
         this.motion = new Motion()
+        this.probe = new Motion()
+        this.lastPacket = -1
+        this.lastProbe = 0
         this.seen = 0
       }
     }
     this.link.ondata = (data) => {
-      if (data instanceof ArrayBuffer && data.byteLength === 36) {
-        this.seen = performance.now()
-        if (this.motion.sample(data)) this.swing()
+      if (data?.calibration === 'cancel') {
+        this.lastProbe = 0
+        return
       }
+      if (!(data instanceof ArrayBuffer)) return
+      const sample = readPacket(data)
+      if (!sample || sample[0] <= this.lastPacket) return
+      this.lastPacket = sample[0]
+      if (sample[15] > 0) {
+        this.seen = 0
+        this.lastProbe = performance.now()
+        this.probe.apply(sample)
+        const { x, y } = this.probe.p
+        this.link.send({ probe: sample[15], stamp: sample[0], x, y }, true)
+        return
+      }
+      if (this.lastProbe) this.motion = new Motion()
+      this.lastProbe = 0
+      this.seen = performance.now()
+      if (this.motion.apply(sample)) this.swing()
     }
   }
   qr(canvas: HTMLCanvasElement) {

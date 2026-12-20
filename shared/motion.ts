@@ -10,6 +10,58 @@ export function orientation(alpha: number, beta: number, gamma: number) {
 export function packet(q: Quaternion, a: Vector3, gain: number, t = performance.now()) {
   return new Float32Array([t, q.x, q.y, q.z, q.w, a.x, a.y, a.z, gain]).buffer
 }
+
+// The optional guided packet is self-contained so a reconnect needs no profile handshake.
+// Spans are positive radians. Rates are device yaw and pitch in degrees per second.
+export type Spans = [number, number, number, number]
+export const defaultSpans = (): Spans => [90 * rad, 90 * rad, 45 * rad, 45 * rad]
+export function guidedPacket(
+  q: Quaternion,
+  a: Vector3,
+  gain: number,
+  spans: Spans,
+  yawRate: number,
+  pitchRate: number,
+  probe = 0,
+  t = performance.now(),
+) {
+  return new Float32Array([
+    t,
+    q.x,
+    q.y,
+    q.z,
+    q.w,
+    a.x,
+    a.y,
+    a.z,
+    gain,
+    ...spans,
+    yawRate,
+    pitchRate,
+    probe,
+  ]).buffer
+}
+
+export function readPacket(data: ArrayBuffer) {
+  if (data.byteLength !== 36 && data.byteLength !== 64) return
+  const v = new Float32Array(data)
+  if (!v.every(Number.isFinite) || Math.abs(Math.hypot(v[1], v[2], v[3], v[4]) - 1) > 0.01) return
+  if (
+    v.length === 16 &&
+    (v[9] < 1 ||
+      v[9] > 2 ||
+      v[10] < 1 ||
+      v[10] > 2 ||
+      v[11] < 0.5 ||
+      v[11] > 1.1 ||
+      v[12] < 0.5 ||
+      v[12] > 1.1 ||
+      !Number.isInteger(v[15]) ||
+      v[15] < 0)
+  )
+    return
+  return v
+}
 export class Motion {
   p = pose()
   q = new Quaternion()
@@ -17,9 +69,11 @@ export class Motion {
   lastSwing = -1000
   reach = 0
   sample(data: ArrayBuffer) {
-    if (data.byteLength !== 36) return false
-    const v = new Float32Array(data)
-    if (!v.every(Number.isFinite) || v[0] <= this.last) return false
+    const v = readPacket(data)
+    return v ? this.apply(v) : false
+  }
+  apply(v: Float32Array) {
+    if (v[0] <= this.last) return false
     const dt = clamp((v[0] - this.last) / 1000, 0.004, 0.05)
     this.last = v[0]
     this.q.slerp(new Quaternion().fromArray(v, 1).normalize(), 1 - Math.exp(-dt * 108))
@@ -41,7 +95,24 @@ export class Motion {
     p.x = clamp(-e.z * gain * 1.34, -0.89, 0.89)
     p.y = clamp(0.228 + e.x * 0.63 * gain, 0.105, 0.57)
     p.z = 1.36 - this.reach
-    if (strength > 5.4 && v[0] - this.lastSwing > 420) {
+    let wristFlick = false
+    if (v.length === 16) {
+      // Preserve the game's hitbox and face limits, scaling each side independently.
+      const turn = clamp(e.z / (e.z < 0 ? v[9] : v[10]), -1, 1)
+      const tilt = clamp(e.x / (e.x < 0 ? v[11] : v[12]), -1, 1)
+      p.yaw = turn * 0.62
+      p.pitch = tilt * 0.55
+      p.x = clamp(-turn * gain, -1, 1) * 0.89
+      p.y = 0.228 + clamp(tilt * gain, -1, 1) * (tilt < 0 ? 0.123 : 0.342)
+      // A wrist turn adds tangential velocity even without much linear acceleration.
+      const wx = clamp(v[14], -900, 900) * rad
+      const wz = clamp(v[13], -900, 900) * rad
+      p.vx = clamp(p.vx - 0.28 * wz * (1 - decay), -4, 4)
+      p.vy = clamp(p.vy + 0.28 * wx * (1 - decay), -4, 4)
+      p.power = Math.max(p.power, clamp((Math.hypot(wx, wz) - 1.2) / 6, 0, 1))
+      wristFlick = wx < -4.2
+    }
+    if ((strength > 5.4 || wristFlick) && v[0] - this.lastSwing > 420) {
       this.lastSwing = v[0]
       return true
     }

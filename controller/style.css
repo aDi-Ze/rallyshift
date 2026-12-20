@@ -102,3 +102,94 @@ body.flash {
 h1 {
   margin-bottom: 0;
 }
+#guided {
+  border: 1px solid #57dfea73;
+  background: #0b2338;
+  color: #8cf6ff;
+  padding: 15px;
+  font-size: 16px;
+  margin-top: 12px;
+}
+button:disabled {
+  opacity: 0.45;
+}
+.guiding aside {
+  display: none;
+}
+.guiding section {
+  padding: 4svh 0 0;
+}
+#step {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-weight: 700;
+}
+#segments {
+  display: flex;
+  gap: 6px;
+  margin: 12px auto 4svh;
+}
+#segments i,
+.track {
+  flex: 1;
+  border-radius: 8px;
+  height: 5px;
+  background: #203c51;
+}
+#segments .done,
+#hold {
+  background: #48efe0;
+}
+#segments .current {
+  background: #208dab;
+}
+.guiding #face {
+  height: min(17svh, 148px);
+  width: min(17svh, 148px);
+  font-size: min(9svh, 76px);
+}
+.guiding h1 {
+  font-size: clamp(23px, 3.7svh, 30px);
+}
+.guiding #help {
+  min-height: 3.2em;
+  margin: 10px 0;
+}
+#tracking {
+  background: #071a2d;
+  border: 1px solid #2f495f;
+  border-radius: 16px;
+  padding: 14px 20px;
+  margin: 1.5svh 0;
+  font-size: 14px;
+}
+#angle {
+  display: block;
+  margin-top: 4px;
+  color: #55f5ee;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.track {
+  margin: 12px auto;
+}
+#hold {
+  height: 100%;
+  border-radius: inherit;
+  width: 0;
+}
+#verified {
+  margin-top: 12px;
+  color: #ffc783;
+  font-size: 12px;
+}
+#verified.good {
+  color: #67f1c2;
+}
+.guiding #action {
+  padding: 17px;
+}
+.guiding footer {
+  margin-top: 15px;
+}

@@ -13,11 +13,23 @@
     </header>
     <main>
       <section>
+        <div id="progress" hidden>
+          <small id="step"></small>
+          <div id="segments" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
         <div id="face">↟</div>
-        <h1 id="title">Phone paddle</h1>
+        <h1 id="title" aria-live="polite">Phone paddle</h1>
         <p id="help">Enable motion, then point the top edge of your phone at the screen.</p>
       </section>
+      <div id="tracking" hidden>
+        <small>Phone position</small>
+        <output id="angle"></output>
+        <div class="track"><div id="hold"></div></div>
+        <div id="feedback"></div>
+        <div id="verified"></div>
+      </div>
       <button id="action">Enable Motion</button>
+      <button id="guided" hidden>5-point calibration</button>
       <aside>
         <label
           >Sensitivity <input type="range" id="gain" min="0.5" max="1.8" step="0.05" value="1"

@@ -52,6 +52,20 @@ Open the printed Wi-Fi HTTPS address on the PC to force that address in the QR a
 4. Leave the controller visible. The page requests wake lock where available. If the sensors stop, return to the tab. If the page reloads, enable motion and recalibrate. The PC pauses on loss and shows the same QR. Reopening the QR can replace the previous phone connection.
 5. The phone displays sensor frequency and round-trip ping. If it reports a low sensor rate, bring the tab forward and disable battery saving for the test. For denied motion access, restore the browser’s sensor permission and reload. A device lacking sensors can use the PC mouse option.
 
+### Optional 5-point calibration
+
+After **Enable Motion**, choose **5-point calibration** on the phone. You can also run it from the paddle screen during play. The match pauses while you calibrate. **Cancel calibration** restores your previous settings.
+
+1. Hold the phone flat, screen up, top edge pointing at the PC. Once the position locks, tap **Set straight**.
+2. Keeping the screen up, turn the top edge 90° to your right.
+3. Turn back through center to 90° left of the original direction.
+4. Face the PC again and lower the top edge 45° below level.
+5. Lift the top edge 45° above level.
+
+Hold each position still for about half a second. The phone displays the measured angle and waits for the PC to confirm the matching paddle movement. Finally, return to level facing the PC. Play resumes automatically after the connection check. If a step stalls, check the phone's motion access, angle and PC connection. Avoid twisting beyond a comfortable range. The original **Calibrate** button remains available for a quick setup.
+
+At default sensitivity, the four measured limits map to the paddle's existing movement and rotation limits. Forward tilt lowers the shot and backward tilt lifts it. Gyroscope rotation rates, when available, add wrist speed and spin to the accelerometer input. A sharp forward wrist flick can also serve. **Recalibrate** resets just the center. The measured ranges last until the controller page is reloaded.
+
 ## Two players
 
 Send **Copy link** to the other player. They open `/r/XXXXXX` on their PC, or use **Multiplayer** and enter the six-character code on the same site. Each player scans their own PC's QR or selects mouse. The game starts when both players have input. A LAN link only works on that network. Use the deployment below for different networks.
@@ -92,14 +106,14 @@ WebRTC uses a reliable control channel and an unordered channel for time-sensiti
 
 - `client/` contains the desktop game, WebGL court, menu, HUD, spatial Web Audio, effects and replay. The generated hall backdrop sits behind real 3D play geometry. A procedural HDR studio environment supplies image-based light. The hand was removed per the updated brief. See [artwork and generation prompts](ART.md).
 - `controller/` requests motion and orientation only after a user gesture. Unsupported vibration falls back to light and sound. The page imports only vector, Euler and quaternion math from Three.js.
-- `shared/` contains the 240 Hz simulation, pose mapping, 36-byte Float32 phone packet and WebRTC transport. The calibration quaternion is inverted on the phone. The PC smooths incoming orientation and maps yaw and pitch to a bounded position. Linear acceleration adds a short decaying reach. Packets are scheduled at 75 Hz. Actual sensor and browser rates vary.
+- `shared/` contains the 240 Hz simulation, pose mapping and WebRTC transport. The default 36-byte Float32 packet expands to 64 bytes for guided calibration, adding four angular spans, two gyro rates and a connection check ID. The calibration quaternion is inverted on the phone. The PC smooths incoming orientation and maps yaw and pitch to a bounded position. Linear acceleration adds a short decaying reach. Packets are scheduled at 75 Hz. Actual sensor and browser rates vary.
 - `server/` provides dev certificates, WebSocket signaling, binary relay and the production server. No external game service is required.
 - Physics uses gravity, drag, Magnus force and swept time-of-impact checks against a finite tabletop, net and moving disc. Paddles use a slightly forgiving contact radius and an assisted return trajectory. Spin, power, face and swipe affect the shot. Handle contacts, edge grazing and exact tournament toss enforcement are approximations. Raw phone position cannot be measured.
 - All sound is synthesized in `client/audio.ts` and `controller/main.ts`. No sampled recordings or third-party sound licenses are involved. Inter and Barlow Condensed are distributed through Fontsource under the SIL Open Font License. Lucide icons are ISC licensed with MIT attribution for inherited Feather icons. Retain the packaged notices when redistributing.
 
 ## Verification
 
-Run the first two commands from the project root. For browser tests, use the installed Brave on Windows, set BROWSER_PATH to your Chromium executable, or install Playwright Chromium. Keep the dev server running for the last five commands.
+Run the first two commands from the project root. For browser tests, use the installed Brave on Windows, set BROWSER_PATH to your Chromium executable, or install Playwright Chromium. Keep the dev server running for the last six commands.
 
 ```powershell
 npm.cmd test
@@ -109,6 +123,7 @@ node tests/production.mjs
 node tests/ui.mjs
 node tests/pair.mjs
 node tests/phone-ui.mjs
+node tests/calibration.mjs
 node tests/online.mjs
 node tests/four-devices.mjs
 ```
