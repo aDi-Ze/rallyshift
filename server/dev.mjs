@@ -1,4 +1,5 @@
 import {createServer} from 'vite'
+import {signal} from './signal.mjs'
 import {createCA,createCert} from 'mkcert'
 import {networkInterfaces} from 'node:os'
 import {existsSync,readFileSync,writeFileSync,mkdirSync} from 'node:fs'
@@ -14,6 +15,7 @@ if(!existsSync(caFile)){
 const ca=JSON.parse(readFileSync(caFile,'utf8'))
 const {key,cert}=await createCert({ca,domains:[...new Set(['localhost','127.0.0.1',lan,...ips])],validity:90})
 const vite=await createServer({server:{host:true,port:5173,strictPort:true,https:{key,cert},fs:{deny:['**/.certs/**','**/.env*','**/*.pem','**/.git/**']}},define:{'import.meta.env.VITE_LAN':JSON.stringify(lan)}})
+signal(vite.httpServer)
 await vite.listen()
 vite.printUrls()
 
