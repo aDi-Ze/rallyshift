@@ -59,3 +59,15 @@ setInterval(()=>{
 },1000/75)
 setInterval(()=>{hz=count;count=0;status()},1000)
 if(link)link.onchange=status
+const patterns:Record<string,number[]>={light:[12],medium:[23],smash:[42,22,24],net:[9,12,9],miss:[65,45,65],serve:[16]}
+if(link)link.ondata=m=>{
+ const pattern=patterns[m?.cue]
+ if(!pattern||!input('haptics').checked)return
+ if(navigator.vibrate?.(pattern))return
+ document.body.classList.add('flash');setTimeout(()=>document.body.classList.remove('flash'),95)
+ if(!audio)return
+ const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime
+ o.frequency.value=m.cue==='miss'?190:m.cue==='smash'?1100:640
+ g.gain.setValueAtTime(.24,t);g.gain.exponentialRampToValueAtTime(.001,t+.085)
+ o.connect(g).connect(audio.destination);o.start();o.stop(t+.09)
+}
