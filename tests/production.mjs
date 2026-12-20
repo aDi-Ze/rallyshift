@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { appServer } from '../server/start.mjs'
+import signalEndpoint from '../api/signal.js'
 const server = appServer().listen(0, '127.0.0.1')
 await once(server, 'listening')
 const base = 'http://127.0.0.1:' + server.address().port
@@ -17,8 +18,25 @@ try {
   }
   for (const path of ['/server/start.mjs', '/.certs/ca.json', '/r/anything', '/assets/%2e%2e/secret'])
     assert.equal((await fetch(base + path)).status, 404)
-  const wsUrl = base.replace('http', 'ws') + '/signal'
-  const pair = [new WebSocket(wsUrl), new WebSocket(wsUrl)]
+  await testRelay(base, ['/signal', '/signal'])
+  signalEndpoint.listen(0, '127.0.0.1')
+  await once(signalEndpoint, 'listening')
+  try {
+    const endpoint = 'http://127.0.0.1:' + signalEndpoint.address().port
+    assert.equal(await (await fetch(endpoint + '/api/signal')).text(), 'ok')
+    await testRelay(endpoint, ['/signal', '/api/signal'])
+  } finally {
+    signalEndpoint.close()
+  }
+  console.log('Production routes, assets, file restrictions and both binary relays passed')
+  process.env.TEST_URL = base
+  await import('./ui.mjs')
+} finally {
+  server.close()
+}
+
+async function testRelay(origin, paths) {
+  const pair = paths.map((path) => new WebSocket(origin.replace('http', 'ws') + path))
   try {
     await Promise.all(pair.map((s) => once(s, 'open')))
     const ready = pair.map(
@@ -40,9 +58,4 @@ try {
   } finally {
     pair.forEach((s) => s.close())
   }
-  console.log('Production routes, assets, file restrictions and binary relay passed')
-  process.env.TEST_URL = base
-  await import('./ui.mjs')
-} finally {
-  server.close()
 }

@@ -1,0 +1,9 @@
+.test/
+.certs/
+.env*
+.git/
+node_modules/
+dist/
+deploy/
+*.log
+server/dev.mjs

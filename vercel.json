@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "regions": ["bom1"],
+  "rewrites": [
+    { "source": "/r/:code([A-Za-z2-9]{6})", "destination": "/index.html" },
+    { "source": "/controller", "destination": "/controller/index.html" },
+    { "source": "/signal", "destination": "/api/signal" },
+    { "source": "/health", "destination": "/api/signal" }
+  ]
+}

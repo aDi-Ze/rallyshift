@@ -82,6 +82,12 @@ The host PC owns the match. Keep its tab open. A guest can rejoin using the room
 
 ## Deployment
 
+### Vercel
+
+Deploy the repository root with the Vite preset and Fluid compute enabled. [vercel.json](vercel.json) routes room links to the game and connects `/signal` to the [WebSocket function](api/signal.js). Check `/health`, open a room in two browsers and pair a phone over HTTPS.
+
+Room membership lives in memory. Pairs routed to different function instances cannot see each other. Vercel [closes connections at the function duration limit](https://vercel.com/docs/functions/websockets), so a match can briefly pause while clients reconnect. For longer sessions, set `VITE_SIGNAL` at build time to the full `wss://` address of a single always-on Rallyshift server including `/signal`.
+
 ### Render
 
 Use [Render Blueprints](https://dashboard.render.com/blueprints) with this repository and its [render.yaml](render.yaml). Select the branch containing the blueprint and grant Render access to this repository. The blueprint requests one free Singapore web service running Node 24. It installs the locked dependencies, runs the unit tests, builds both pages, and serves HTTP and WebSockets from one process. Open the assigned HTTPS address and check `/health` for `ok`. Pair phones from that same address. The [free service](https://render.com/docs/free) can sleep when idle, so the first request may take longer. A restart ends active rooms.

@@ -1,9 +1,9 @@
 import { WebSocketServer } from 'ws'
-export function signal(server) {
+export function signal(server, paths = ['/signal']) {
   const rooms = new Map(),
     wss = new WebSocketServer({ noServer: true, maxPayload: 16384 })
   server.on('upgrade', (req, socket, head) => {
-    if (req.url !== '/signal') return
+    if (!paths.includes(req.url.split('?')[0])) return
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws))
   })
   wss.on('connection', (ws) => {
