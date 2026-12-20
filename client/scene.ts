@@ -135,7 +135,13 @@ function paddle(scene: T.Scene, near: boolean, neon: boolean) {
 }
 
 export class Court {
-  renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+  // Post-processing renders into its own targets, so default-framebuffer MSAA/stencil/depth are wasted work.
+  renderer = new T.WebGLRenderer({
+    antialias: false,
+    stencil: false,
+    depth: false,
+    powerPreference: 'high-performance',
+  })
   scene = new T.Scene()
   camera = new T.PerspectiveCamera(58, 1, 0.025, 32)
   composer = new EffectComposer(this.renderer, { frameBufferType: T.HalfFloatType })
@@ -149,6 +155,12 @@ export class Court {
   floor: T.Mesh<T.BufferGeometry, T.Material>
   hall?: T.Texture
   quality: number
+  /** Dynamic resolution scale (0.6–1), adjusted by frame time with hysteresis. */
+  scale = 1
+  private slow = 0
+  private fast = 0
+  private target = new T.Vector3()
+  private replayBg = new T.Color(0x111a29)
   constructor(neon = false, quality = 1) {
     this.quality = quality
     const { renderer: r, scene: s, camera, composer } = this
@@ -328,29 +340,49 @@ export class Court {
         ),
       )
     }
-    if (quality)
-      composer.addPass(
-        new EffectPass(
-          camera,
-          new BloomEffect({ intensity: neon ? 0.73 : 0.22, luminanceThreshold: 1, mipmapBlur: true }),
-          new SMAAEffect(),
-        ),
-      )
+    // Bloom, SMAA, tone mapping and vignette share one fullscreen pass (was two).
+    const finish = [
+      new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }),
+      new VignetteEffect({ darkness: 0.46 }),
+    ]
     composer.addPass(
-      new EffectPass(
-        camera,
-        new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }),
-        new VignetteEffect({ darkness: 0.46 }),
-      ),
+      quality
+        ? new EffectPass(
+            camera,
+            new BloomEffect({ intensity: neon ? 0.73 : 0.22, luminanceThreshold: 1, mipmapBlur: true }),
+            new SMAAEffect(),
+            ...finish,
+          )
+        : new EffectPass(camera, ...finish),
     )
     this.resize()
     window.addEventListener('resize', this.resize)
   }
   resize = () => {
-    this.renderer.setPixelRatio(Math.min([0.8, 1, 1.5][this.quality], devicePixelRatio))
+    this.renderer.setPixelRatio(Math.min([0.8, 1, 1.5][this.quality], devicePixelRatio) * this.scale)
     this.composer.setSize(innerWidth, innerHeight)
     this.camera.aspect = innerWidth / innerHeight
     this.camera.updateProjectionMatrix()
+  }
+  /** Adaptive quality: drop resolution after sustained slow frames, restore after sustained fast ones. */
+  adapt(dt: number) {
+    if (dt <= 0 || dt > 0.25) return
+    if (dt > 0.021) {
+      this.slow += dt
+      this.fast = 0
+    } else if (dt < 0.0145) {
+      this.fast += dt
+      this.slow = Math.max(0, this.slow - dt)
+    }
+    if (this.slow > 1.5 && this.scale > 0.6) {
+      this.scale = Math.max(0.6, this.scale - 0.15)
+      this.slow = 0
+      this.resize()
+    } else if (this.fast > 4 && this.scale < 1) {
+      this.scale = Math.min(1, this.scale + 0.1)
+      this.fast = 0
+      this.resize()
+    }
   }
   dispose() {
     window.removeEventListener('resize', this.resize)
@@ -373,7 +405,7 @@ export class Court {
     camera.position.set(a.x * 0.22 + Math.max(0, z) * x * 0.06, 0.65, 2.1)
     camera.lookAt(a.x * 0.14, 0.085, 0.32)
     if (this.hall) {
-      this.scene.background = replay ? new T.Color(0x111a29) : this.hall
+      this.scene.background = replay ? this.replayBg : this.hall
       if (this.floor.material instanceof T.ShadowMaterial === replay) {
         this.floor.material.dispose()
         this.floor.material = replay ? material(0x892539) : new T.ShadowMaterial({ opacity: 0.42 })
@@ -382,13 +414,16 @@ export class Court {
     const k = this.fx.kick
     camera.position.x += (Math.random() - 0.5) * 0.022 * k
     camera.position.y += (Math.random() - 0.5) * 0.018 * k
-    camera.fov = 58 + 3 * k
-    camera.updateProjectionMatrix()
+    const fov = 58 + 3 * k
+    if (camera.fov !== fov) {
+      camera.fov = fov
+      camera.updateProjectionMatrix()
+    }
     if (replay) {
       camera.position.set(2.55, 1.78, 0.6)
       camera.lookAt(0, 0, 0)
     }
-    const target = new T.Vector3(a.x, a.y, a.z)
+    const target = this.target.set(a.x, a.y, a.z)
     const speed = target.distanceTo(near.position)
     this.ghosts.forEach((m, i) => {
       m.visible = !replay && speed > 0.023 && speed < 0.45

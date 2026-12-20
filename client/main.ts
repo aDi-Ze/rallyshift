@@ -238,7 +238,10 @@ function frame(t: number) {
       status(m)
       if (m.active && !loading) void enter(m)
     } else {
-      if (m.active) play.draw(t)
+      if (m.active) {
+        play.court.adapt(dt)
+        play.draw(t)
+      }
       hud(m, play)
     }
   }
