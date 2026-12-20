@@ -80,6 +80,12 @@ The host PC owns the match. Keep its tab open. A guest can rejoin using the room
 
 ## Deployment
 
+### Render
+
+Use [Render Blueprints](https://dashboard.render.com/blueprints) with this repository and its [render.yaml](render.yaml). Select the branch containing the blueprint and grant Render access to this repository. The blueprint requests one free Singapore web service running Node 24. It installs the locked dependencies, runs the unit tests, builds both pages, and serves HTTP and WebSockets from one process. Open the assigned HTTPS address and check `/health` for `ok`. Pair phones from that same address. The [free service](https://render.com/docs/free) can sleep when idle, so the first request may take longer. A restart ends active rooms.
+
+### Other Node hosts
+
 The static game and controller build to `dist/`. The Node service provides static routing, signaling and fallback relay. Use a small always-on Node host with a public domain and a TLS reverse proxy. No database is required.
 
 ```sh

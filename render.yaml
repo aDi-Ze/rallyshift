@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: rallyshift
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm test && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: HOST
+        value: "0.0.0.0"
