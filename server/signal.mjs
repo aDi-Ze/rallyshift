@@ -22,6 +22,7 @@ export function signal(server) {
           return ws.close(4000)
         }
         if (
+          !j ||
           typeof j.key !== 'string' ||
           !/^(phone-[a-f0-9-]{36}|room-[A-Z2-9]{6})$/.test(j.key) ||
           ![0, 1].includes(j.slot) ||
@@ -43,7 +44,7 @@ export function signal(server) {
         old?.close(4002, 'Replaced')
         send(ws, '{"signal":"waiting"}')
         if (room[1 - slot]) for (const s of room) send(s, '{"signal":"peer"}')
-      } else send(room[1 - slot], binary ? data : data.toString())
+      } else if (room[slot] === ws) send(room[1 - slot], binary ? data : data.toString())
     })
     ws.on('close', () => {
       clearTimeout(timeout)
