@@ -1,4 +1,104 @@
 @import '@fontsource-variable/inter/index.css';
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#0d334c,#040c1a 70%);color:white;font:16px 'Inter Variable',sans-serif;min-height:100svh;padding:5vw;accent-color:#32edee}
-header,label{display:flex;align-items:center;justify-content:space-between;gap:10px}b{font-weight:950;font-style:italic;letter-spacing:-1px}span,small{color:#40eef5}small{font-size:12px}main{max-width:450px;margin:auto;text-align:center}section{padding:5vh 0 2vh}#face{margin:auto;border:3px solid cyan;box-shadow:0 0 35px #09dcff50,inset 0 0 25px #06d6ff44;border-radius:50%;width:20vh;height:20vh;display:grid;place-items:center;font-size:9vh;color:cyan}p,footer{color:#aec3da;font-size:14px;line-height:1.6}button{width:100%;border:0;border-radius:14px;padding:25px;background:#38eff6;font-size:22px;font-weight:800;color:#011325}label{padding:14px 0;border-bottom:1px solid #ffffff18}aside{margin:15px auto}input{height:22px}input[type=checkbox]{width:22px}.playing{background:#020711}.playing main{opacity:.55}.playing #face{background:#044353}.playing button{font-size:16px;padding:14px}body.flash{background:#1db6c9}h1{margin-bottom:0}
-
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at top, #0d334c, #040c1a 70%);
+  color: white;
+  font:
+    16px 'Inter Variable',
+    sans-serif;
+  min-height: 100svh;
+  padding: 5vw;
+  accent-color: #32edee;
+}
+header,
+label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+b {
+  font-weight: 950;
+  font-style: italic;
+  letter-spacing: -1px;
+}
+span,
+small {
+  color: #40eef5;
+}
+small {
+  font-size: 12px;
+}
+main {
+  max-width: 450px;
+  margin: auto;
+  text-align: center;
+}
+section {
+  padding: 5vh 0 2vh;
+}
+#face {
+  margin: auto;
+  border: 3px solid cyan;
+  box-shadow:
+    0 0 35px #09dcff50,
+    inset 0 0 25px #06d6ff44;
+  border-radius: 50%;
+  width: 20vh;
+  height: 20vh;
+  display: grid;
+  place-items: center;
+  font-size: 9vh;
+  color: cyan;
+}
+p,
+footer {
+  color: #aec3da;
+  font-size: 14px;
+  line-height: 1.6;
+}
+button {
+  width: 100%;
+  border: 0;
+  border-radius: 14px;
+  padding: 25px;
+  background: #38eff6;
+  font-size: 22px;
+  font-weight: 800;
+  color: #011325;
+}
+label {
+  padding: 14px 0;
+  border-bottom: 1px solid #ffffff18;
+}
+aside {
+  margin: 15px auto;
+}
+input {
+  height: 22px;
+}
+input[type='checkbox'] {
+  width: 22px;
+}
+.playing {
+  background: #020711;
+}
+.playing main {
+  opacity: 0.55;
+}
+.playing #face {
+  background: #044353;
+}
+.playing button {
+  font-size: 16px;
+  padding: 14px;
+}
+body.flash {
+  background: #1db6c9;
+}
+h1 {
+  margin-bottom: 0;
+}
