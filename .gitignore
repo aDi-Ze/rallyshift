@@ -1,7 +1,10 @@
-node_modules/
-dist/
-.certs/
-.test/
-*.log
+node_modules
+dist
+*.pem
 .env*
+.test/
+.certs/
+.wrangler/
 .vercel/
+.dev.vars*
+*.log

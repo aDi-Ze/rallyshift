@@ -1,180 +1,136 @@
-export const origin = () => {
-  const u = new URL(location.origin)
-  if (import.meta.env.VITE_LAN && ['localhost', '127.0.0.1'].includes(u.hostname))
-    u.hostname = import.meta.env.VITE_LAN
-  return u.origin
-}
-export class Link {
-  ws?: WebSocket
-  pc?: RTCPeerConnection
-  fast?: RTCDataChannel
-  control?: RTCDataChannel
-  state = 'Connecting'
-  ping = 0
-  joined = false
-  closed = false
-  key: string
-  slot: number
-  id: string
-  started = 0
-  timer: number
-  ondata: (data: any) => void = () => {}
-  onchange = () => {}
-  constructor(key: string, slot: number) {
-    this.key = key
-    this.slot = slot
-    const name = key + slot
-    this.id = sessionStorage.getItem(name) || crypto.randomUUID()
-    sessionStorage.setItem(name, this.id)
-    this.connect()
-    this.timer = window.setInterval(() => {
-      if (!this.joined) return
-      this.send({ ping: performance.now() })
-      if (this.state === 'Negotiating' && performance.now() - this.started > 4500)
-        this.status('WebRTC unavailable · WS relay')
-    }, 1000)
+import type { Connect } from "../controller/Phone";
+export const connect: Connect = (id, first, state, receive) => {
+  let ws: WebSocket,
+    rtc: RTCPeerConnection | undefined,
+    dc: RTCDataChannel | undefined,
+    closed = false,
+    joined = false,
+    ping = 0;
+  function relay(d: string | ArrayBuffer) {
+    if (ws.readyState == 1 && ws.bufferedAmount < 128000) ws.send(d);
   }
-  status(s: string) {
-    this.state = s
-    this.onchange()
+  function send(d: string | ArrayBuffer) {
+    if (!joined) return;
+    if (dc?.readyState == "open") {
+      if (dc.bufferedAmount < 64000) dc.send(d as string);
+    } else relay(d);
   }
-  connect() {
-    if (this.closed) return
-    const ws = (this.ws = new WebSocket(
-      import.meta.env.VITE_SIGNAL || location.origin.replace(/^http/, 'ws') + '/signal',
-    ))
-    ws.binaryType = 'arraybuffer'
-    ws.onopen = () => ws.send(JSON.stringify({ key: this.key, slot: this.slot, id: this.id }))
-    ws.onmessage = async (e) => {
-      if (e.data instanceof ArrayBuffer) return this.ondata(e.data)
-      let msg
-      try {
-        msg = JSON.parse(e.data)
-      } catch {
-        return
-      }
-      if (!msg?.signal) return this.receive(e.data)
-      try {
-        switch (msg.signal) {
-          case 'waiting':
-            this.status('Waiting')
-            break
-          case 'left':
-            this.reset()
-            this.status('Disconnected')
-            break
-          case 'peer':
-            this.reset()
-            this.joined = true
-            this.started = performance.now()
-            this.status('Negotiating')
-            await this.negotiate()
-            break
-          case 'sdp': {
-            const pc = this.pc!
-            await pc.setRemoteDescription(msg.sdp)
-            if (msg.sdp.type === 'offer') {
-              await pc.setLocalDescription(await pc.createAnswer())
-              this.signal({ signal: 'sdp', sdp: pc.localDescription })
-            }
-            break
-          }
-          case 'ice':
-            await this.pc?.addIceCandidate(msg.ice)
-            break
-        }
-      } catch {
-        this.status('WebRTC unavailable · WS relay')
-      }
-    }
-    ws.onclose = (e) => {
-      this.reset()
-      if (this.closed) return
-      if (e.code === 4001 || e.code === 4002 || e.code === 4000) {
-        this.status(e.reason || 'Invalid pairing')
-        return
-      }
-      this.status('Reconnecting')
-      window.setTimeout(() => this.connect(), 1200)
-    }
+  function report() {
+    if (joined)
+      state(
+        (dc?.readyState == "open" ? "WebRTC" : "WS relay") +
+          " · " +
+          ping +
+          " ms",
+      );
   }
-  signal(obj: object) {
-    if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(obj))
+  function clear() {
+    joined = false;
+    if (dc) dc.onmessage = dc.onclose = dc.onopen = null;
+    dc?.close();
+    rtc?.close();
+    rtc = dc = undefined;
   }
-  async negotiate() {
-    const iceServers = import.meta.env.VITE_ICE
-      ? JSON.parse(import.meta.env.VITE_ICE)
-      : [{ urls: 'stun:stun.l.google.com:19302' }]
-    const pc = (this.pc = new RTCPeerConnection({ iceServers }))
-    pc.onicecandidate = (e) => {
-      if (e.candidate && pc === this.pc) this.signal({ signal: 'ice', ice: e.candidate })
-    }
-    pc.onconnectionstatechange = () => {
-      if (pc === this.pc && ['failed', 'disconnected'].includes(pc.connectionState)) {
-        this.fast?.close()
-        this.control?.close()
-        this.status('WebRTC unavailable · WS relay')
-      }
-    }
-    const attach = (ch: RTCDataChannel) => {
-      if (ch.label === 'fast') this.fast = ch
-      else this.control = ch
-      ch.binaryType = 'arraybuffer'
-      ch.onmessage = (e) => {
-        if (this.pc === pc) this.receive(e.data)
-      }
-      ch.onopen = () => {
-        if (this.pc === pc && this.fast?.readyState === 'open' && this.control?.readyState === 'open')
-          this.status('WebRTC')
-      }
-      ch.onclose = () => {
-        if (this.pc === pc) this.status('WebRTC unavailable · WS relay')
-      }
-    }
-    pc.ondatachannel = (e) => attach(e.channel)
-    if (this.slot === 0) {
-      attach(pc.createDataChannel('fast', { ordered: false, maxRetransmits: 0 }))
-      attach(pc.createDataChannel('control'))
-      await pc.setLocalDescription(await pc.createOffer())
-      this.signal({ signal: 'sdp', sdp: pc.localDescription })
-    }
+  function attach(ch: RTCDataChannel) {
+    dc = ch;
+    ch.binaryType = "arraybuffer";
+    ch.onopen = report;
+    ch.onclose = report;
+    ch.onmessage = (e) => void handle(e.data);
   }
-  receive(data: string | ArrayBuffer) {
-    if (typeof data !== 'string') return this.ondata(data)
-    let m
+  async function handle(d: string | ArrayBuffer) {
+    if (d instanceof ArrayBuffer) return receive(d);
+    if (d == "@left") {
+      clear();
+      state("Disconnected");
+      return;
+    }
+    if (d.startsWith("@ping")) return send("@pong" + d.slice(5));
+    if (d.startsWith("@pong")) {
+      ping = Math.round(performance.now() - Number(d.slice(5)));
+      report();
+      return;
+    }
     try {
-      m = JSON.parse(data)
-    } catch {
-      return
-    }
-    if (m?.ping !== undefined) this.send({ pong: m.ping })
-    else if (m?.pong !== undefined) this.ping = Math.round(performance.now() - m.pong)
-    else this.ondata(m)
-  }
-  send(m: object, fast = m instanceof ArrayBuffer) {
-    if (!this.joined) return
-    const data = m instanceof ArrayBuffer ? m : JSON.stringify(m)
-    const ch = fast ? this.fast : this.control
-    if (ch?.readyState === 'open') {
-      if (!fast || ch.bufferedAmount < 32768) {
-        if (typeof data === 'string') ch.send(data)
-        else ch.send(data)
+      if (d == "@join") {
+        clear();
+        joined = true;
+        report();
+        const pc = (rtc = new RTCPeerConnection({
+          iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+        }));
+        pc.onicecandidate = (e) => {
+          if (rtc === pc && e.candidate) relay("@ice" + JSON.stringify(e.candidate));
+        };
+        pc.ondatachannel = (e) => { if (rtc === pc) attach(e.channel); };
+        pc.onconnectionstatechange = () => {
+          if (rtc === pc && ["failed", "disconnected"].includes(pc.connectionState)) {
+            dc?.close();
+            report();
+          }
+        };
+        if (first) {
+          attach(
+            pc.createDataChannel("rally", {
+              ordered: false,
+              maxRetransmits: 0,
+            }),
+          );
+          await pc.setLocalDescription(await pc.createOffer());
+          relay("@sdp" + JSON.stringify(pc.localDescription));
+        }
+        return;
       }
-    } else if (this.ws?.readyState === 1 && (!fast || this.ws.bufferedAmount < 32768)) this.ws.send(data)
+      if (d.startsWith("@sdp") && rtc) {
+        await rtc.setRemoteDescription(JSON.parse(d.slice(4)));
+        if (!first) {
+          await rtc.setLocalDescription(await rtc.createAnswer());
+          relay("@sdp" + JSON.stringify(rtc.localDescription));
+        }
+        return;
+      }
+      if (d.startsWith("@ice") && rtc) {
+        await rtc.addIceCandidate(JSON.parse(d.slice(4)));
+        return;
+      }
+      if (!d.startsWith("@")) receive(d);
+    } catch {
+      report();
+    }
   }
-  reset() {
-    this.joined = false
-    this.ping = 0
-    const pc = this.pc
-    this.pc = undefined
-    this.fast = undefined
-    this.control = undefined
-    pc?.close()
+  function open() {
+    if (closed) return;
+    const endpoint = location.hostname === "rallyshift.vercel.app"
+      ? "wss://rallyshift.izzadiz07.workers.dev/signal"
+      : "/signal";
+    const url = new URL(import.meta.env.VITE_SIGNAL || endpoint, location.href);
+    url.protocol = ["https:", "wss:"].includes(url.protocol) ? "wss:" : "ws:";
+    url.searchParams.set("id", id);
+    url.searchParams.set("side", first ? "0" : "1");
+    ws = new WebSocket(url);
+    ws.binaryType = "arraybuffer";
+    ws.onopen = () => state("Waiting");
+    ws.onmessage = (e) => { if (!closed) void handle(e.data); };
+    ws.onclose = (e) => {
+      clear();
+      if (closed) return;
+      if (e.code === 4001) {
+        state("Paired elsewhere");
+        return;
+      }
+      state("Server unavailable");
+      setTimeout(open, 1800);
+    };
   }
-  close() {
-    this.closed = true
-    clearInterval(this.timer)
-    this.reset()
-    this.ws?.close()
-  }
-}
+  open();
+  const timer = setInterval(() => send("@ping" + performance.now()), 1400);
+  return {
+    send,
+    close() {
+      closed = true;
+      clear();
+      clearInterval(timer);
+      ws.close();
+    },
+  };
+};

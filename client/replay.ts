@@ -1,28 +1,25 @@
-import type { Frame } from '../shared/game'
-type Sample = { t: number; f: Frame }
+import type { court } from "./view";
 export class Replay {
-  history: Sample[] = []
-  start = 0
-  record(t: number, f: Frame) {
-    if (f.phase === 'live') {
-      this.history.push({ t, f: structuredClone(f) })
-      while (this.history[0]?.t < t - 1700) this.history.shift()
-    } else if (f.phase === 'serve') {
-      this.history = []
-      this.start = 0
-    }
-    if (f.phase === 'over' && !this.start) this.start = t
+  frames: number[][] = [];
+  cursor = 0;
+  record(v: ReturnType<typeof court>) {
+    this.frames.push(
+      [v.ball, ...v.bats].flatMap((o) => [
+        ...o.position.toArray(),
+        ...o.quaternion.toArray(),
+      ]),
+    );
+    if (this.frames.length > 105) this.frames.shift();
   }
-  view(t: number) {
-    const a = this.history
-    if (!this.start || a.length < 2) return
-    const at = a[0].t + (t - this.start) * 0.36
-    const i = a.findIndex((s) => s.t >= at)
-    if (i < 0) return
-    if (!i) return a[0].f
-    const l = a[i - 1],
-      r = a[i],
-      k = (at - l.t) / (r.t - l.t)
-    return { ...l.f, ball: l.f.ball.map((v, j) => v + (r.f.ball[j] - v) * k) }
+  play(v: ReturnType<typeof court>) {
+    const frame = this.frames[Math.floor(this.cursor)];
+    if (!frame) return false;
+    this.cursor += 0.42;
+    [v.ball, ...v.bats].forEach((o, i) => {
+      o.position.fromArray(frame, i * 7);
+      o.quaternion.fromArray(frame, i * 7 + 3);
+    });
+    v.draw(true);
+    return true;
   }
 }

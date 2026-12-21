@@ -1,9 +1,9 @@
 .test/
 .certs/
+.wrangler/
 .env*
-.git/
 node_modules/
 dist/
-deploy/
-*.log
-server/dev.mjs
+*.pem
+worker/
+server/

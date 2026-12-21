@@ -1,49 +1,62 @@
-import { launch, tab, url } from './browser.mjs'
-import assert from 'node:assert/strict'
-const browser = await launch()
-try {
-  const pc = await tab(browser, '/controller/')
-  const hash = await pc.evaluate(async () => {
-    const { Phone } = await import('/client/phone.ts')
-    const phone = (window.phone = new Phone())
-    phone.swing = () => (window.flick = true)
-    await phone.qr(document.createElement('canvas'))
-    return new URL(phone.url).hash
-  })
-  const phone = await tab(browser, '/controller/' + hash)
-  await phone.evaluate(() => {
-    for (const type of [DeviceMotionEvent, DeviceOrientationEvent])
-      Object.defineProperty(type, 'requestPermission', { value: async () => 'granted' })
-  })
-  await phone.click('#action')
-  await phone.evaluate(() => {
-    window.angle = 0
-    setInterval(() => {
-      dispatchEvent(
-        new DeviceOrientationEvent('deviceorientation', { alpha: window.angle, beta: 0, gamma: 0 }),
-      )
-      dispatchEvent(
-        new DeviceMotionEvent('devicemotion', { acceleration: { x: 0, y: window.angle ? 10 : 0, z: 0 } }),
-      )
-    }, 16)
-  })
-  await phone.waitForTimeout(150)
-  await phone.click('#action')
-  await phone.evaluate(() => (window.angle = 20))
-  await pc.waitForTimeout(900)
-  console.log(
-    await phone.locator('body').innerText(),
-    await pc.evaluate(() => [window.phone.link.state, window.phone.ready, window.phone.motion.p]),
-  )
-  await pc.waitForFunction(() => window.phone.ready && window.flick && window.phone.motion.p.x < -0.33)
-  await pc.waitForTimeout(1500)
-  console.log(
-    'Pair, calibrate and flick:',
-    await pc.evaluate(() => [window.phone.link.state, window.phone.motion.p.x, window.phone.link.ping]),
-  )
-  assert.equal(await pc.evaluate(() => window.phone.link.state), 'WebRTC')
-  await phone.close()
-  await pc.waitForFunction(() => !window.phone.ready)
-} finally {
-  await browser.close()
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+const browser = await chromium.launch({
+  executablePath:process.env.BROWSER_PATH,
+  args:["--enable-unsafe-swiftshader"],
+});
+const base = process.env.TEST_URL;
+async function open(url, mobile=false) {
+  const page = await browser.newPage({viewport:mobile?{width:390,height:844}:{width:980,height:640}});
+  if (process.env.RELAY_ONLY) await page.addInitScript(() => { window.RTCPeerConnection = undefined; });
+  page.on("pageerror", e=>console.error(e.message));
+  page.on("websocket", ws=>ws.on("socketerror", e=>console.error(e)));
+  await page.addInitScript(()=>{localStorage.rallyOptions=JSON.stringify({theme:"Realistic",quality:"Low",best:3,debug:false})});
+  await page.goto(url,{timeout:60000});
+  return page;
 }
+const click=(p,name)=>p.getByRole("button",{name,exact:true}).click();
+async function enable(p) {
+  await p.evaluate(()=>{
+    for(const c of [DeviceOrientationEvent,DeviceMotionEvent]) Object.defineProperty(c,"requestPermission",{value:async()=>"granted"});
+    window.lift=0;
+    setInterval(()=>{
+      dispatchEvent(new DeviceOrientationEvent("deviceorientation",{alpha:0,beta:0,gamma:0}));
+      dispatchEvent(new DeviceMotionEvent("devicemotion",{acceleration:{x:0,y:0,z:window.lift}}));
+    },16);
+  });
+  await click(p,"Enable Motion");
+  await p.waitForTimeout(250);
+  await click(p,"Calibrate");
+}
+try {
+  const a=await open(base);
+  await click(a,"Play Online");
+  await click(a,"Create Room");
+  const b=await open(await a.locator(".url").innerText());
+  const pcs=[a,b];
+  const urls=await Promise.all(pcs.map(p=>p.locator(".pair-link").evaluate(e=>e.href)));
+  assert.notEqual(urls[0],urls[1]);
+  const phones=await Promise.all(urls.map(u=>open(u,true)));
+  await Promise.all(phones.map(enable));
+  await Promise.all(pcs.map(p=>p.locator(".connected").waitFor()));
+  console.log("Paired", await Promise.all(pcs.map(p=>p.locator(".connected").innerText())));
+  await phones[0].reload();
+  await a.locator(".qr").waitFor();
+  await enable(phones[0]);
+  await a.locator(".connected").waitFor();
+  console.log("Phone reconnected");
+  await click(b,"Ready");
+  await click(a,"Start Match");
+  await Promise.all(pcs.map(p=>p.locator(".court canvas").waitFor({timeout:60000})));
+  await a.waitForTimeout(1600);
+  await phones[0].evaluate(()=>window.lift=12);
+  await phones[0].waitForTimeout(230);
+  await phones[0].evaluate(()=>window.lift=0);
+  await Promise.all(pcs.map(p=>p.waitForFunction(()=>document.querySelector(".score b")?.textContent?.includes("1"),null,{timeout:45000})));
+  const scores=await Promise.all(pcs.map(p=>p.locator(".score b").innerText()));
+  console.log("First point",scores);
+  assert.equal(scores[0],scores[1].split(" : ").reverse().join(" : "));
+} catch(e) {
+  for(const c of browser.contexts()) for(const p of c.pages())console.log((await p.locator("body").innerText()).slice(-225));
+  throw e;
+} finally {await browser.close()}
