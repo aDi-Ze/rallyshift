@@ -1,6 +1,6 @@
 # Rally XR · Table Tennis
 
-Created by [aDi_Ez](https://github.com/Huzaifa23-cop) · [Play on Vercel](https://rallyshift.vercel.app) · [Play on Cloudflare](https://rallyshift.izzadiz07.workers.dev) · [Report an issue](https://github.com/Huzaifa23-cop/rallyshift/issues/new)
+Created by [aDi_Ez](https://github.com/aDi-Ze) · [Play on Vercel](https://rallyshift.vercel.app) · [Play on Cloudflare](https://rallyshift.izzadiz07.workers.dev) · [Report an issue](https://github.com/aDi-Ze/rallyshift/issues/new)
 
 ## Hosted game
 

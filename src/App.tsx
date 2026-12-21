@@ -300,9 +300,9 @@ function Desktop() {
         </div>
       </article>
       <footer className="credits">
-        <span>Created by <a href="https://github.com/Huzaifa23-cop" target="_blank" rel="noreferrer">aDi_Ez</a></span>
-        <a href="https://github.com/Huzaifa23-cop/rallyshift" target="_blank" rel="noreferrer">GitHub ↗</a>
-        <a href="https://github.com/Huzaifa23-cop/rallyshift/issues/new" target="_blank" rel="noreferrer">Report issue ↗</a>
+        <span>Created by <a href="https://github.com/aDi-Ze" target="_blank" rel="noreferrer">aDi_Ez</a></span>
+        <a href="https://github.com/aDi-Ze/rallyshift" target="_blank" rel="noreferrer">GitHub ↗</a>
+        <a href="https://github.com/aDi-Ze/rallyshift/issues/new" target="_blank" rel="noreferrer">Report issue ↗</a>
       </footer>
       {panel && (
         <div
